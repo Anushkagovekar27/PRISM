@@ -1,0 +1,33 @@
+{
+  "name": "prism",
+  "displayName": "PRISM",
+  "description": "Engineering Intelligence Layer for analyzing repositories, code structure, dependencies, and generating AI-ready context.",
+  "version": "0.0.1",
+  "publisher": "prism",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "prism.scanRepo",
+        "title": "PRISM: Scan Repository"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}
