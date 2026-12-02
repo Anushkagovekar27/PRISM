@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { buildDependencyGraph } from './core/graph/dependencyBuilder';
 import { DependencyGraph } from './core/graph/types';
 import { scanRepository } from './core/scanner/repoScanner';
+import { PrismPanel } from './webview/prismPanel';
 
 /**
  * Resolves the target workspace folder for PRISM commands.
@@ -136,7 +137,14 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   );
 
-  context.subscriptions.push(scanRepoCommand, buildGraphCommand);
+  const openVisualizerCommand = vscode.commands.registerCommand(
+    'prism.openVisualizer',
+    () => {
+      PrismPanel.createOrShow(getTargetWorkspaceFolder, outputChannel);
+    }
+  );
+
+  context.subscriptions.push(scanRepoCommand, buildGraphCommand, openVisualizerCommand);
 }
 
 /**

@@ -21,6 +21,10 @@
       {
         "command": "prism.buildGraph",
         "title": "PRISM: Build Dependency Graph"
+      },
+      {
+        "command": "prism.openVisualizer",
+        "title": "PRISM: Open Analytics & Dependency Graph"
       }
     ]
   },
