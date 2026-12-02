@@ -1,8 +1,10 @@
 import * as vscode from 'vscode';
+import { buildDependencyGraph } from './core/graph/dependencyBuilder';
+import { DependencyGraph } from './core/graph/types';
 import { scanRepository } from './core/scanner/repoScanner';
 
 /**
- * Resolves the target workspace folder for repository scanning.
+ * Resolves the target workspace folder for PRISM commands.
  */
 function getTargetWorkspaceFolder(): vscode.WorkspaceFolder | undefined {
   const folders = vscode.workspace.workspaceFolders;
@@ -22,13 +24,17 @@ function getTargetWorkspaceFolder(): vscode.WorkspaceFolder | undefined {
 }
 
 /**
- * Extension activation entrypoint. Registers PRISM commands and output channel.
+ * Registers a PRISM command that runs an async workspace operation with progress UI
+ * and standardized output-channel error reporting.
  */
-export function activate(context: vscode.ExtensionContext): void {
-  const outputChannel = vscode.window.createOutputChannel('PRISM');
-  context.subscriptions.push(outputChannel);
-
-  const scanRepoCommand = vscode.commands.registerCommand('prism.scanRepo', async () => {
+function registerWorkspaceCommand<T>(
+  commandId: string,
+  progressTitle: string,
+  outputChannel: vscode.OutputChannel,
+  action: (rootPath: string) => Promise<T>,
+  onSuccess: (result: T, rootPath: string) => void
+): vscode.Disposable {
+  return vscode.commands.registerCommand(commandId, async () => {
     const workspaceFolder = getTargetWorkspaceFolder();
     if (!workspaceFolder) {
       const message = 'PRISM: No workspace folder is currently open.';
@@ -40,31 +46,97 @@ export function activate(context: vscode.ExtensionContext): void {
 
     const rootPath = workspaceFolder.uri.fsPath;
     outputChannel.clear();
-    outputChannel.appendLine(`Scanning repository: ${rootPath}`);
     outputChannel.show(true);
 
     try {
       const result = await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
-          title: 'PRISM: Scanning repository...',
+          title: progressTitle,
           cancellable: false,
         },
-        async () => scanRepository(rootPath)
+        async () => action(rootPath)
       );
 
+      onSuccess(result, rootPath);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      outputChannel.appendLine(`${commandId} failed: ${errorMessage}`);
+      void vscode.window.showErrorMessage(`PRISM command failed: ${errorMessage}`);
+    }
+  });
+}
+
+function formatGraphSummary(graph: DependencyGraph, rootPath: string): string {
+  const topDependedOn = [...graph.nodes]
+    .filter((node) => node.incomingCount > 0)
+    .sort((a, b) => b.incomingCount - a.incomingCount || a.id.localeCompare(b.id))
+    .slice(0, 10)
+    .map((node) => ({
+      file: node.id,
+      layer: node.layer,
+      incomingCount: node.incomingCount,
+      outgoingCount: node.outgoingCount,
+    }));
+
+  const layerCounts = graph.nodes.reduce<Record<string, number>>((acc, node) => {
+    acc[node.layer] = (acc[node.layer] ?? 0) + 1;
+    return acc;
+  }, {});
+
+  const summary = {
+    rootPath,
+    nodeCount: graph.nodes.length,
+    edgeCount: graph.edges.length,
+    layerBreakdown: layerCounts,
+    topMostDependedOnFiles: topDependedOn,
+    circularDependencyCount: graph.circularDependencies.length,
+    circularDependencies: graph.circularDependencies,
+  };
+
+  return JSON.stringify(summary, null, 2);
+}
+
+/**
+ * Extension activation entrypoint. Registers PRISM commands and output channel.
+ */
+export function activate(context: vscode.ExtensionContext): void {
+  const outputChannel = vscode.window.createOutputChannel('PRISM');
+  context.subscriptions.push(outputChannel);
+
+  const scanRepoCommand = registerWorkspaceCommand(
+    'prism.scanRepo',
+    'PRISM: Scanning repository...',
+    outputChannel,
+    async (rootPath) => {
+      outputChannel.appendLine(`Scanning repository: ${rootPath}`);
+      return scanRepository(rootPath);
+    },
+    (result) => {
       outputChannel.appendLine(JSON.stringify(result, null, 2));
       void vscode.window.showInformationMessage(
         `PRISM: Scanned ${result.totalFiles} files (${result.totalLinesOfCode} lines).`
       );
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      outputChannel.appendLine(`Scan failed: ${errorMessage}`);
-      void vscode.window.showErrorMessage(`PRISM scan failed: ${errorMessage}`);
     }
-  });
+  );
 
-  context.subscriptions.push(scanRepoCommand);
+  const buildGraphCommand = registerWorkspaceCommand(
+    'prism.buildGraph',
+    'PRISM: Building dependency graph...',
+    outputChannel,
+    async (rootPath) => {
+      outputChannel.appendLine(`Building dependency graph: ${rootPath}`);
+      return buildDependencyGraph(rootPath);
+    },
+    (graph, rootPath) => {
+      outputChannel.appendLine(formatGraphSummary(graph, rootPath));
+      void vscode.window.showInformationMessage(
+        `PRISM: Graph built (${graph.nodes.length} nodes, ${graph.edges.length} edges, ${graph.circularDependencies.length} circular).`
+      );
+    }
+  );
+
+  context.subscriptions.push(scanRepoCommand, buildGraphCommand);
 }
 
 /**

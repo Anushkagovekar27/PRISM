@@ -12,7 +12,7 @@ import {
   RepoScanResult,
 } from './types';
 
-const IGNORED_DIRECTORIES = new Set([
+export const IGNORED_DIRECTORIES = new Set([
   'node_modules',
   '.git',
   'dist',
@@ -233,7 +233,7 @@ interface MutableScanState {
   nodePackageJsonPaths: Set<string>;
 }
 
-function toPosixRelative(rootPath: string, targetPath: string): string {
+export function toPosixRelative(rootPath: string, targetPath: string): string {
   const rel = path.relative(rootPath, targetPath);
   return rel === '' ? '.' : rel.split(path.sep).join('/');
 }
@@ -245,7 +245,7 @@ function roundPercentage(part: number, total: number): number {
   return Math.round((part / total) * 10000) / 100;
 }
 
-function resolveLanguage(filePath: string): string {
+export function resolveLanguage(filePath: string): string {
   const baseName = path.basename(filePath).toLowerCase();
   if (baseName === 'dockerfile' || baseName.startsWith('dockerfile.')) {
     return 'Dockerfile';

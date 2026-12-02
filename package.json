@@ -17,6 +17,10 @@
       {
         "command": "prism.scanRepo",
         "title": "PRISM: Scan Repository"
+      },
+      {
+        "command": "prism.buildGraph",
+        "title": "PRISM: Build Dependency Graph"
       }
     ]
   },
